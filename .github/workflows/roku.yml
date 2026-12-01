@@ -37,12 +37,16 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       # Catches syntax errors, missing component scripts and unresolved callbacks, which on a
       # real Roku only show up when the channel crashes at load.
       - name: Compile check (BrighterScript)
         run: npx --yes brighterscript@${BRIGHTERSCRIPT_VERSION} --project bsconfig.ci.json
+
+      # Runs the BrightScript unit tests (tests/) in the brs-node emulator. Needs Node 22.
+      - name: Unit tests
+        run: ./scripts/test.sh
 
       - name: Build demo channel
         run: ./build-demo.sh out/roku-demo.zip
