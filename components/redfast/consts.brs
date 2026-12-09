@@ -154,3 +154,64 @@ function preparePromptResult(resultObj as object, path as object) as object
 
     return resultObj
 end function
+' ---- Survey option order randomization (AIENG-29 / epic AIENG-24) ----
+' When a survey is authored with rf_retention_survey_randomize_option_order =
+' "true", each end user sees the options in a randomized order that must stay
+' consistent for the session (channel lifetime on Roku: the state lives in the
+' m scope of the calling component, which for surveys is PromotionManager) and
+' may reshuffle on the next session. The rendered order is reported back on
+' every survey interaction as survey_option_order — a comma-separated list of
+' 1-based authored positions, e.g. "5,3,2,4,1" means the fifth authored option
+' was displayed first — so the server can reconstruct what the end user saw.
+' Randomization only changes the DISPLAY order: the option value reported on
+' accept stays the authored value of the option the user actually selected.
+
+function IsSurveyRandomized(actions as object) as boolean
+    return actions <> invalid and actions.Lookup("rf_retention_survey_randomize_option_order") = "true"
+end function
+
+' Fisher-Yates over authored positions 1..total. Rnd(i) is inclusive 1..i,
+' which is exactly the Fisher-Yates bound for the descending pass.
+function SurveyShuffledPositions(total as integer) as object
+    order = []
+    for i = 1 to total
+        order.push(i)
+    end for
+    for i = total to 2 step -1
+        j = Rnd(i)
+        tmp = order[i - 1]
+        order[i - 1] = order[j - 1]
+        order[j - 1] = tmp
+    end for
+    return order
+end function
+
+' Cached accessor over the calling component's m scope: returns the rendered
+' order for pathId+userId, generating (and storing) it on first call in the
+' session. Anything read back is validated against the current optionsTotal
+' and regenerated on mismatch (e.g. the merchant changed the survey), so a
+' stale cache can never produce an inconsistent order.
+function GetSurveyRenderedOrder(pathId as string, userId as string, optionsTotal as integer) as object
+    if type(m.surveyOrderCache) <> "roAssociativeArray"
+        m.surveyOrderCache = {}
+    end if
+    key = "survey_order_" + pathId + "_" + userId
+    cached = m.surveyOrderCache.Lookup(key)
+    if cached <> invalid and cached.count() = optionsTotal
+        seen = {}
+        valid = true
+        for each position in cached
+            if position < 1 or position > optionsTotal or seen.Lookup(position.toStr()) <> invalid
+                valid = false
+                exit for
+            end if
+            seen[position.toStr()] = true
+        end for
+        if valid
+            return cached
+        end if
+    end if
+    order = SurveyShuffledPositions(optionsTotal)
+    m.surveyOrderCache[key] = order
+    return order
+end function

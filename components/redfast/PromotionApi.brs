@@ -73,6 +73,12 @@ sub fireEventImpl()
                 urlParams += "&survey_input_value=" + m.params.surveySelection
             end if
         end if
+        ' Rendered survey option order (AIENG-29): comma-separated 1-based
+        ' authored positions, sent by the survey dialog on every interaction
+        ' when randomization is enabled; invalid otherwise.
+        if m.params.survey_option_order <> invalid
+            urlParams += "&survey_option_order=" + m.params.survey_option_order
+        end if
     else
         date = CreateObject("roDateTime")
         epoch = date.AsSeconds().toStr()

@@ -532,6 +532,15 @@ sub onDisplayModal()
     if m.modalParam.path.path_type = pathTypes.modal or m.modalParam.path.path_type = pathTypes.interstitial or m.modalParam.path.path_type = pathTypes.bottomBanner
         if m.modalParam.path.actions.rf_retention_survey_selected = "true"
             m.modal = createObject("roSGNode", "PromotionSurvey")
+            ' Session-consistent randomized option order (AIENG-29): computed
+            ' and cached HERE, in the manager's m scope, because the survey
+            ' dialog node is created and destroyed per display. Passed to the
+            ' dialog as rendered_order; invalid = randomization not enabled.
+            m.modalParam.rendered_order = invalid
+            if IsSurveyRandomized(m.modalParam.path.actions)
+                optionsTotal = m.modalParam.path.actions.rf_retention_survey_options_total.toInt()
+                m.modalParam.rendered_order = GetSurveyRenderedOrder(m.modalParam.path.id, m.userId, optionsTotal)
+            end if
         else
             m.modal = createObject("roSGNode", "PromotionDialog")
         end if
