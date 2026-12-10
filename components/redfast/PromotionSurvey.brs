@@ -28,10 +28,10 @@ function callApi(params)
     action.callFunc("fireEvent", params)
 end function
 
-' Builds the option buttons dynamically (up to MAX_SURVEY_OPTIONS) instead of
-' relying on static option1..option5 nodes, so a 10-option survey renders fully.
-' Children are removed first because a dialog node could be reused across
-' showModal calls within the same component instance.
+' Option buttons are created at runtime instead of declared statically, so a
+' survey supports however many options it was authored with (AIENG-24: up to
+' 10) without an XML node per option. Children are removed first because a
+' dialog node can be reused across showModal calls in the same instance.
 sub BuildOptionButtons(totalOptions as integer)
     for i = m.buttonRoot.getChildCount() - 1 to 0 step -1
         m.buttonRoot.removeChildAtIndex(i)
@@ -44,49 +44,6 @@ sub BuildOptionButtons(totalOptions as integer)
     end for
 end sub
 
-' Computes the button metrics for the option stack so every option fits in a
-' single view (AIENG-24: no pagination or scrolling). Starts from the authored
-' font size and the default 20px gap; when the stack would overflow the
-' available height, it shrinks the gap first, then the button height, and
-' finally derives a smaller CTA font (cloned from the configured one, floored
-' at 14) so the label still fits the shorter button.
-' Returns { buttonHeight, gap, font }.
-function ComputeOptionLayout(totalOptions as integer, fontSize as integer) as object
-    if m.modalIsInterstitial = true
-        availableHeight = 1080 - 250 - 60
-    else
-        availableHeight = m.rf_settings_bg_image.height - 250 - 60
-    end if
-    if availableHeight < 100
-        availableHeight = 100
-    end if
-    buttonHeight = fontSize + 20
-    gap = 20
-    pitch = buttonHeight + gap
-    if pitch * totalOptions > availableHeight
-        pitch = Int(availableHeight / totalOptions)
-        if pitch < buttonHeight + 4
-            buttonHeight = pitch - 4
-        end if
-        gap = pitch - buttonHeight
-        if gap < 4
-            gap = 4
-        end if
-        if buttonHeight < fontSize + 4
-            configuredFont = m.top.fonts.ctaFont
-            scaledSize = Int(fontSize * buttonHeight / (fontSize + 20))
-            if scaledSize < 14
-                scaledSize = 14
-            end if
-            compactFont = CreateObject("roSGNode", "Font")
-            compactFont.uri = configuredFont.uri
-            compactFont.size = scaledSize
-            return { buttonHeight: buttonHeight, gap: gap, font: compactFont }
-        end if
-    end if
-    return { buttonHeight: buttonHeight, gap: gap, font: m.top.fonts.ctaFont }
-end function
-
 sub showModal(params as object)
     m.appId = params.appId
     m.userId = params.userId
@@ -97,12 +54,12 @@ sub showModal(params as object)
 
     pathTypes = PathType()
     if path.path_type = pathTypes.interstitial
-        m.modalIsInterstitial = true
+        ' interstitial
         m.rf_settings_bg_image.width = 1920
         m.rf_settings_bg_image.height = 1080
         m.rf_settings_bg_image.translation = [0, 0]
     else
-        m.modalIsInterstitial = false
+        ' popup
         mulitplier = 0.6
         if path.actions.rf_settings_pop_up_size = "large"
             mulitplier = 0.9
@@ -122,26 +79,34 @@ sub showModal(params as object)
     totalOptions = path.actions.rf_retention_survey_options_total.toInt()
     m.totalButtons = totalOptions
     fontSize = path.actions.rf_retention_survey_options_font_size.replace("px", "").toInt()
+    buttonHeight = fontSize + 20
+    buttonWidth = m.rf_settings_bg_image.width - 80
 
-    ' Rendered order: when randomization is enabled, PromotionManager computed
-    ' (and cached for the session) the displayed order of authored positions;
-    ' here it drives the render AND the survey_option_order reported on every
-    ' interaction. Without it, options render in authored order and no order
-    ' is reported.
+    ' Rendered order (AIENG-29): when randomization is enabled, the manager
+    ' computed the displayed order of authored positions; here it decides which
+    ' label each button row shows and the row -> authored position mapping used
+    ' on accept. Without it, rows render in authored order and no order is
+    ' reported.
     m.positionByIndex = []
     m.surveyOptionOrder = invalid
     if params.rendered_order <> invalid and params.rendered_order.count() = totalOptions and totalOptions >= 2
         m.positionByIndex.append(params.rendered_order)
-        m.surveyOptionOrder = params.rendered_order.join(",")
+        ' roArray.Join only accepts string elements; build the comma-separated
+        ' authored-position list manually from the integer positions.
+        orderStr = ""
+        for i = 0 to params.rendered_order.count() - 1
+            if i > 0 then orderStr += ","
+            orderStr += params.rendered_order[i].toStr()
+        end for
+        if orderStr <> ""
+            m.surveyOptionOrder = orderStr
+        end if
     else
         for i = 1 to totalOptions
             m.positionByIndex.push(i)
         end for
     end if
 
-    layout = ComputeOptionLayout(totalOptions, fontSize)
-    buttonHeight = layout.buttonHeight
-    buttonWidth = m.rf_settings_bg_image.width - 80
     BuildOptionButtons(totalOptions)
     for i = 1 to totalOptions
         optNode = m.options[i - 1]
@@ -149,18 +114,18 @@ sub showModal(params as object)
         optNode.label = path.actions["rf_retention_survey_option_" + authoredPosition.toStr() + "_label"]
         optNode.width = buttonWidth
         optNode.height = buttonHeight
-        optNode.translation = [0, (buttonHeight + layout.gap) * (i - 1)]
+        optNode.translation = [0, (buttonHeight + 20) * (i - 1)]
         optNode.textColor = path.actions.button1_text_color
         optNode.textHighlightedColor = path.actions.button1_highlight_color
         optNode.bgColor = path.actions.button1_bg_color
         optNode.bgHighlightedColor = path.actions.button1_focus_bg_color
-        optNode.font = layout.font
+        optNode.font = m.top.fonts.ctaFont
         optNode.ObserveField("buttonSelected", "onAccept")
     end for
     m.currentButton = 0
     m.options[0].setFocus(true)
     m.buttonRoot.width = buttonWidth
-    m.buttonRoot.height = (buttonHeight + layout.gap) * totalOptions - layout.gap
+    m.buttonRoot.height = (buttonHeight + 20) * totalOptions
     m.buttonRoot.translation = [40, 250]
 
     if path.actions.rf_settings_close_seconds <> invalid and path.actions.rf_settings_close_seconds <> ""
@@ -179,7 +144,29 @@ sub showModal(params as object)
         end if
     end if
 
+    if m.timer = invalid or m.timer.control <> "start"
+        m.focusGrabTimer = createObject("RoSGNode", "Timer")
+        m.focusGrabTimer.duration = 1
+        m.focusGrabTimer.repeat = false
+        m.focusGrabTimer.observeField("fire", "GrabOptionFocus")
+        m.focusGrabTimer.control = "start"
+    end if
+
     callApi({ event: "impression", pathId: path.id, actionGroupId: path.action_group_id, survey_option_order: m.surveyOptionOrder })
+end sub
+
+' Same focus grab onTimer has always done, but for surveys WITHOUT a countdown:
+' the dialog is not yet rendered when showModal runs (it is triggered from the
+' tree-change observer that inserts it), so the immediate setFocus can be
+' dropped and the dialog is left without a focused button — unreachable by
+' remote. The timer lands the grab after render, matching the timing that
+' already works on the countdown path.
+sub GrabOptionFocus()
+    m.focusGrabTimer.unobserveField("fire")
+    m.focusGrabTimer.control = "stop"
+    if m.options.count() > 0
+        m.options[m.currentButton].setFocus(true)
+    end if
 end sub
 
 sub onTimer()
