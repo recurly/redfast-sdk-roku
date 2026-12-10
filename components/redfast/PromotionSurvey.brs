@@ -30,8 +30,9 @@ end function
 
 ' Option buttons are created at runtime instead of declared statically, so a
 ' survey supports however many options it was authored with (AIENG-24: up to
-' 10) without an XML node per option. Children are removed first because a
-' dialog node can be reused across showModal calls in the same instance.
+' 10) without an XML node per option. The removal loop is defensive only: the
+' manager creates a fresh dialog per display, so the list is empty in
+' practice.
 sub BuildOptionButtons(totalOptions as integer)
     for i = m.buttonRoot.getChildCount() - 1 to 0 step -1
         m.buttonRoot.removeChildAtIndex(i)
@@ -76,7 +77,7 @@ sub showModal(params as object)
 
     m.rf_settings_bg_image.uri = path.actions.rf_settings_bg_image_roku_os_tv_composite
 
-    totalOptions = path.actions.rf_retention_survey_options_total.toInt()
+    totalOptions = GetSurveyOptionsTotal(path.actions)
     m.totalButtons = totalOptions
     fontSize = path.actions.rf_retention_survey_options_font_size.replace("px", "").toInt()
     buttonHeight = fontSize + 20
@@ -123,7 +124,11 @@ sub showModal(params as object)
         optNode.ObserveField("buttonSelected", "onAccept")
     end for
     m.currentButton = 0
-    m.options[0].setFocus(true)
+    ' Belt-and-suspenders for the render-fast case; GrabOptionFocus below is
+    ' the reliable path (the immediate grab can be dropped pre-render).
+    if m.options.count() > 0
+        m.options[0].setFocus(true)
+    end if
     m.buttonRoot.width = buttonWidth
     m.buttonRoot.height = (buttonHeight + 20) * totalOptions
     m.buttonRoot.translation = [40, 250]
@@ -172,7 +177,7 @@ end sub
 sub onTimer()
     m.timerCounter -= 1
     m.countDown.text = m.timerCounter.toStr() + "s"
-    if m.initialGrabFocus = false
+    if m.initialGrabFocus = false and m.options.count() > 0
         m.options[0].setFocus(true)
         m.initialGrabFocus = true
     end if

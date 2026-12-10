@@ -538,7 +538,7 @@ sub onDisplayModal()
             ' dialog as rendered_order; invalid = randomization not enabled.
             m.modalParam.rendered_order = invalid
             if IsSurveyRandomized(m.modalParam.path.actions)
-                optionsTotal = m.modalParam.path.actions.rf_retention_survey_options_total.toInt()
+                optionsTotal = GetSurveyOptionsTotal(m.modalParam.path.actions)
                 m.modalParam.rendered_order = GetSurveyRenderedOrder(m.modalParam.path.id, m.userId, optionsTotal)
             end if
         else

@@ -46,7 +46,7 @@
         {
             "label": "Deploy demo to Roku (ECP)",
             "type": "shell",
-            "command": "source .env && curl -s --digest -u \"${env:ROKU_USERNAME}:${env:ROKU_PASSWORD}\" -F 'archive=@${workspaceFolder}/out/roku-demo.zip' -F 'mysubmit=Install' \"http://${env:ROKU_HOST}/plugin_install\" | grep -i 'install' ; curl -s -o /dev/null -d '' \"http://${env:ROKU_HOST}:8060/launch/dev\" && echo 'Launched dev channel'",
+            "command": "source .env && curl -s --digest -u \"${ROKU_USERNAME}:${ROKU_PASSWORD}\" -F 'archive=@${workspaceFolder}/out/roku-demo.zip' -F 'mysubmit=Install' \"http://${ROKU_HOST}/plugin_install\" | grep -i 'install' ; curl -s -o /dev/null -d '' \"http://${ROKU_HOST}:8060/launch/dev\" && echo 'Launched dev channel'",
             "group": "build",
             "dependsOn": "Build demo channel"
         }

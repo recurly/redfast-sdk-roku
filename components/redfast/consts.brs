@@ -215,3 +215,18 @@ function GetSurveyRenderedOrder(pathId as string, userId as string, optionsTotal
     m.surveyOrderCache[key] = order
     return order
 end function
+
+' Authoring guard: the option count lives in the actions as a string and is
+' absent on malformed authoring; toInt() on a missing key would throw. Floors
+' at 1 so the dialog always has a focusable button (pre-branch behavior: the
+' static option1 node existed regardless). No upper clamp — rendering whatever
+' was authored is harmless; the AIENG-24 "up to 10" contract lives in the
+' Pulse authoring UI, not here.
+function GetSurveyOptionsTotal(actions as object) as integer
+    total = 0
+    if actions <> invalid and actions.Lookup("rf_retention_survey_options_total") <> invalid
+        total = actions.Lookup("rf_retention_survey_options_total").toInt()
+    end if
+    if total < 1 then total = 1
+    return total
+end function
