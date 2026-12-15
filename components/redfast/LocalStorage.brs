@@ -1,6 +1,11 @@
-function CreateLocalStorage() as Object
+function CreateLocalStorage(section = invalid as object) as Object
     m = {}
-    m.sec = CreateObject("roRegistrySection", "Redfast")
+    if section = invalid
+        m.sec = CreateObject("roRegistrySection", "Redfast")
+    else
+        ' testable seam: inject a mock registry section instead of the real one
+        m.sec = section
+    end if
     m.createNewOverlayKey = createNewOverlayKey
     m.deleteOverylayKey = deleteOverylayKey
     m.isOverlayEnabled = isOverlayEnabled
