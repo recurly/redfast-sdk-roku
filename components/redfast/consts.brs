@@ -159,7 +159,8 @@ function IsSurveyRandomized(actions as object) as boolean
     return actions <> invalid and actions.Lookup("rf_retention_survey_randomize_option_order") = "true"
 end function
 
-' Rnd(i) is inclusive 1..i, the Fisher-Yates bound for the descending pass.function SurveyShuffledPositions(total as integer) as object
+' Rnd(i) is inclusive 1..i, the Fisher-Yates bound for the descending pass.
+function SurveyShuffledPositions(total as integer) as object
     order = []
     for i = 1 to total
         order.push(i)
@@ -173,30 +174,6 @@ end function
     return order
 end function
 
-' Regenerates on optionsTotal mismatch so a stale cache can never misorder.function GetSurveyRenderedOrder(pathId as string, userId as string, optionsTotal as integer) as object
-    if type(m.surveyOrderCache) <> "roAssociativeArray"
-        m.surveyOrderCache = {}
-    end if
-    key = "survey_order_" + pathId + "_" + userId
-    cached = m.surveyOrderCache.Lookup(key)
-    if cached <> invalid and cached.count() = optionsTotal
-        seen = {}
-        valid = true
-        for each position in cached
-            if position < 1 or position > optionsTotal or seen.Lookup(position.toStr()) <> invalid
-                valid = false
-                exit for
-            end if
-            seen[position.toStr()] = true
-        end for
-        if valid
-            return cached
-        end if
-    end if
-    order = SurveyShuffledPositions(optionsTotal)
-    m.surveyOrderCache[key] = order
-    return order
-end function
 
 ' Missing total floors at 1 so a button is always focusable; the authoring UI owns the upper limit.
 function GetSurveyOptionsTotal(actions as object) as integer
