@@ -29,7 +29,7 @@ function callApi(params)
 end function
 
 ' Option buttons are created at runtime instead of declared statically, so a
-' survey supports however many options it was authored with (AIENG-24: up to
+' survey supports however many options it was authored with (up to
 ' 10) without an XML node per option. The removal loop is defensive only: the
 ' manager creates a fresh dialog per display, so the list is empty in
 ' practice.
@@ -83,7 +83,7 @@ sub showModal(params as object)
     buttonHeight = fontSize + 20
     buttonWidth = m.rf_settings_bg_image.width - 80
 
-    ' Rendered order (AIENG-29): when randomization is enabled, the manager
+    ' Rendered order: when randomization is enabled, the manager
     ' computed the displayed order of authored positions; here it decides which
     ' label each button row shows and the row -> authored position mapping used
     ' on accept. Without it, rows render in authored order and no order is
@@ -188,7 +188,7 @@ sub onTimer()
             code: m.result.timerExpired,
             meta: m.currentPath.actions.rf_metadata
         }, m.currentPath)
-        ' No survey_input_value here (AIENG-33): Roku surveys have no
+        ' No survey_input_value here: Roku surveys have no
         ' committed-selection state — pressing OK submits immediately (onAccept),
         ' so at timeout/dismiss there is never an unreported selection to send.
         callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "timeout", survey_option_order: m.surveyOptionOrder })

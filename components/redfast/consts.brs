@@ -154,7 +154,7 @@ function preparePromptResult(resultObj as object, path as object) as object
 
     return resultObj
 end function
-' ---- Survey option order randomization (AIENG-29 / epic AIENG-24) ----
+' ---- Survey option order randomization ----
 ' When a survey is authored with rf_retention_survey_randomize_option_order =
 ' "true", each end user sees the options in a randomized order that must stay
 ' consistent for the session (channel lifetime on Roku: the state lives in the
@@ -220,7 +220,7 @@ end function
 ' absent on malformed authoring; toInt() on a missing key would throw. Floors
 ' at 1 so the dialog always has a focusable button (pre-branch behavior: the
 ' static option1 node existed regardless). No upper clamp — rendering whatever
-' was authored is harmless; the AIENG-24 "up to 10" contract lives in the
+' was authored is harmless; the "up to 10" contract lives in the
 ' Pulse authoring UI, not here.
 function GetSurveyOptionsTotal(actions as object) as integer
     total = 0
