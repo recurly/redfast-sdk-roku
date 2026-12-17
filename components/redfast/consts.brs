@@ -154,3 +154,33 @@ function preparePromptResult(resultObj as object, path as object) as object
 
     return resultObj
 end function
+
+function IsSurveyRandomized(actions as object) as boolean
+    return actions <> invalid and actions.Lookup("rf_retention_survey_randomize_option_order") = "true"
+end function
+
+' Rnd(i) is inclusive 1..i, the Fisher-Yates bound for the descending pass.
+function SurveyShuffledPositions(total as integer) as object
+    order = []
+    for i = 1 to total
+        order.push(i)
+    end for
+    for i = total to 2 step -1
+        j = Rnd(i)
+        tmp = order[i - 1]
+        order[i - 1] = order[j - 1]
+        order[j - 1] = tmp
+    end for
+    return order
+end function
+
+
+' Missing total floors at 1 so a button is always focusable; the authoring UI owns the upper limit.
+function GetSurveyOptionsTotal(actions as object) as integer
+    total = 0
+    if actions <> invalid and actions.Lookup("rf_retention_survey_options_total") <> invalid
+        total = actions.Lookup("rf_retention_survey_options_total").toInt()
+    end if
+    if total < 1 then total = 1
+    return total
+end function

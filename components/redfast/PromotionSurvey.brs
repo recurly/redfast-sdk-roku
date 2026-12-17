@@ -8,11 +8,7 @@ sub init()
     m.rf_retention_title = m.top.findNode("rf_retention_title")
     m.rf_retention_message = m.top.findNode("rf_retention_message")
     m.buttonRoot = m.top.findNode("buttonRoot")
-    m.option1 = m.top.findNode("option1")
-    m.option2 = m.top.findNode("option2")
-    m.option3 = m.top.findNode("option3")
-    m.option4 = m.top.findNode("option4")
-    m.option5 = m.top.findNode("option5")
+    m.options = []
     m.currentButton = 0
     m.totalButtons = 1
     m.countDown = m.top.findNode("countDown")
@@ -31,6 +27,18 @@ function callApi(params)
     end if
     action.callFunc("fireEvent", params)
 end function
+
+sub BuildOptionButtons(totalOptions as integer)
+    for i = m.buttonRoot.getChildCount() - 1 to 0 step -1
+        m.buttonRoot.removeChildAtIndex(i)
+    end for
+    m.options = []
+    for i = 1 to totalOptions
+        optNode = m.buttonRoot.createChild("CtaButton")
+        optNode.id = "option" + i.toStr()
+        m.options.push(optNode)
+    end for
+end sub
 
 sub showModal(params as object)
     m.appId = params.appId
@@ -64,28 +72,50 @@ sub showModal(params as object)
 
     m.rf_settings_bg_image.uri = path.actions.rf_settings_bg_image_roku_os_tv_composite
 
-    totalOptions = path.actions.rf_retention_survey_options_total.toInt()
+    totalOptions = GetSurveyOptionsTotal(path.actions)
     m.totalButtons = totalOptions
     fontSize = path.actions.rf_retention_survey_options_font_size.replace("px", "").toInt()
     buttonHeight = fontSize + 20
     buttonWidth = m.rf_settings_bg_image.width - 80
-    for i = 1 to totalOptions
-        optNode = m["option" + i.toStr()]
-        if optNode <> invalid
-            optNode.label = path.actions["rf_retention_survey_option_" + i.toStr() + "_label"]
-            optNode.width = buttonWidth
-            optNode.height = buttonHeight
-            optNode.translation = [0, (buttonHeight + 20) * (i - 1)]
-            optNode.textColor = path.actions.button1_text_color
-            optNode.textHighlightedColor = path.actions.button1_highlight_color
-            optNode.bgColor = path.actions.button1_bg_color
-            optNode.bgHighlightedColor = path.actions.button1_focus_bg_color
-            optNode.font = m.top.fonts.ctaFont
-            optNode.ObserveField("buttonSelected", "onAccept")
+
+    m.positionByIndex = []
+    m.surveyOptionOrder = invalid
+    if params.rendered_order <> invalid and params.rendered_order.count() = totalOptions and totalOptions >= 2
+        m.positionByIndex.append(params.rendered_order)
+        ' roArray.Join only accepts strings; join the integers manually.
+        orderStr = ""
+        for i = 0 to params.rendered_order.count() - 1
+            if i > 0 then orderStr += ","
+            orderStr += params.rendered_order[i].toStr()
+        end for
+        if orderStr <> ""
+            m.surveyOptionOrder = orderStr
         end if
+    else
+        for i = 1 to totalOptions
+            m.positionByIndex.push(i)
+        end for
+    end if
+
+    BuildOptionButtons(totalOptions)
+    for i = 1 to totalOptions
+        optNode = m.options[i - 1]
+        authoredPosition = m.positionByIndex[i - 1]
+        optNode.label = path.actions["rf_retention_survey_option_" + authoredPosition.toStr() + "_label"]
+        optNode.width = buttonWidth
+        optNode.height = buttonHeight
+        optNode.translation = [0, (buttonHeight + 20) * (i - 1)]
+        optNode.textColor = path.actions.button1_text_color
+        optNode.textHighlightedColor = path.actions.button1_highlight_color
+        optNode.bgColor = path.actions.button1_bg_color
+        optNode.bgHighlightedColor = path.actions.button1_focus_bg_color
+        optNode.font = m.top.fonts.ctaFont
+        optNode.ObserveField("buttonSelected", "onAccept")
     end for
     m.currentButton = 0
-    m.option1.setFocus(true)
+    if m.options.count() > 0
+        m.options[0].setFocus(true)
+    end if
     m.buttonRoot.width = buttonWidth
     m.buttonRoot.height = (buttonHeight + 20) * totalOptions
     m.buttonRoot.translation = [40, 250]
@@ -106,14 +136,32 @@ sub showModal(params as object)
         end if
     end if
 
-    callApi({ event: "impression", pathId: path.id, actionGroupId: path.action_group_id })
+    if m.timer = invalid or m.timer.control <> "start"
+        m.focusGrabTimer = createObject("RoSGNode", "Timer")
+        m.focusGrabTimer.duration = 1
+        m.focusGrabTimer.repeat = false
+        m.focusGrabTimer.observeField("fire", "GrabOptionFocus")
+        m.focusGrabTimer.control = "start"
+    end if
+
+    callApi({ event: "impression", pathId: path.id, actionGroupId: path.action_group_id, survey_option_order: m.surveyOptionOrder })
+end sub
+
+' The immediate setFocus can be dropped pre-render on this path; the timer
+' lands it after render, as the countdown path already does.
+sub GrabOptionFocus()
+    m.focusGrabTimer.unobserveField("fire")
+    m.focusGrabTimer.control = "stop"
+    if m.options.count() > 0
+        m.options[m.currentButton].setFocus(true)
+    end if
 end sub
 
 sub onTimer()
     m.timerCounter -= 1
     m.countDown.text = m.timerCounter.toStr() + "s"
-    if m.initialGrabFocus = false
-        m.option1.setFocus(true)
+    if m.initialGrabFocus = false and m.options.count() > 0
+        m.options[0].setFocus(true)
         m.initialGrabFocus = true
     end if
     if m.timerCounter = 0
@@ -123,7 +171,9 @@ sub onTimer()
             code: m.result.timerExpired,
             meta: m.currentPath.actions.rf_metadata
         }, m.currentPath)
-        callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "timeout" })
+        ' No survey_input_value: OK submits immediately, so a dismiss never
+        ' carries an unreported selection.
+        callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "timeout", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_timeout_interval)
     end if
 end sub
@@ -134,10 +184,12 @@ sub onAccept()
         m.timer.control = "stop"
     end if
     m.countDown.visible = false
-    selectedIndex = m.currentButton + 1
-    selectedValue = m.currentPath.actions["rf_retention_survey_option_" + selectedIndex.toStr() + "_value"]
+    ' The display row maps back to its authored position, so the reported
+    ' value stays the authored option's regardless of the shuffled order.
+    authoredPosition = m.positionByIndex[m.currentButton]
+    selectedValue = m.currentPath.actions["rf_retention_survey_option_" + authoredPosition.toStr() + "_value"]
 
-    callApi({ event: "goal", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, surveySelection: selectedValue })
+    callApi({ event: "goal", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, surveySelection: selectedValue, survey_option_order: m.surveyOptionOrder })
     m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_accept_interval)
     m.top.result = preparePromptResult({
         code: m.result.button1,
@@ -160,7 +212,7 @@ function onKeyEvent(key as string, pressed as boolean) as boolean
         if m.timer <> invalid
             m.timer.control = "stop"
         end if
-        callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "dismiss" })
+        callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "dismiss", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_dismiss_interval)
         m.top.result = preparePromptResult({
             code: m.result.dismissed,
@@ -169,9 +221,8 @@ function onKeyEvent(key as string, pressed as boolean) as boolean
     end if
 
     if (key = "up" or key = "down") and pressed
-        optNode = m["option" + (m.currentButton + 1).toStr()]
-        if optNode <> invalid
-            optNode.setFocus(true)
+        if m.currentButton >= 0 and m.currentButton < m.options.count()
+            m.options[m.currentButton].setFocus(true)
         end if
     end if
     return true

@@ -445,6 +445,33 @@ sub prepareModal(path as object, root as object)
     end if
 end sub
 
+' Rendered order for pathId+userId in this manager's session: one
+' Fisher-Yates shuffle, cached and validated against optionsTotal.
+function GetSurveyRenderedOrder(pathId as string, userId as string, optionsTotal as integer) as object
+    if type(m.surveyOrderCache) <> "roAssociativeArray"
+        m.surveyOrderCache = {}
+    end if
+    key = "survey_order_" + pathId + "_" + userId
+    cached = m.surveyOrderCache.Lookup(key)
+    if cached <> invalid and cached.count() = optionsTotal
+        seen = {}
+        valid = true
+        for each position in cached
+            if position < 1 or position > optionsTotal or seen.Lookup(position.toStr()) <> invalid
+                valid = false
+                exit for
+            end if
+            seen[position.toStr()] = true
+        end for
+        if valid
+            return cached
+        end if
+    end if
+    order = SurveyShuffledPositions(optionsTotal)
+    m.surveyOrderCache[key] = order
+    return order
+end function
+
 sub onDisplayModal()
     if not m.modalParamsDictionary.DoesExist(m.currentScreenName)
         print "Rf: display modal aborted - screen obsolete"
@@ -476,6 +503,11 @@ sub onDisplayModal()
     if m.modalParam.path.path_type = pathTypes.modal or m.modalParam.path.path_type = pathTypes.interstitial or m.modalParam.path.path_type = pathTypes.bottomBanner
         if m.modalParam.path.actions.rf_retention_survey_selected = "true"
             m.modal = createObject("roSGNode", "PromotionSurvey")
+            m.modalParam.rendered_order = invalid
+            if IsSurveyRandomized(m.modalParam.path.actions)
+                optionsTotal = GetSurveyOptionsTotal(m.modalParam.path.actions)
+                m.modalParam.rendered_order = GetSurveyRenderedOrder(m.modalParam.path.id, m.userId, optionsTotal)
+            end if
         else
             m.modal = createObject("roSGNode", "PromotionDialog")
         end if

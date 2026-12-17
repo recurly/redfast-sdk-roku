@@ -30,11 +30,6 @@
 					numLines="5" wrap="true">
 				</Label>
                 <Rectangle id="buttonRoot" color="0x101010a0">
-					<CtaButton id="option1" />
-					<CtaButton id="option2" />
-					<CtaButton id="option3" />
-                    <CtaButton id="option4" />
-					<CtaButton id="option5" />
 				</Rectangle>
 				<Label id="countDown" height="50" width="820"
 					horizAlign="left" text="" vertAlign="center"
