@@ -188,6 +188,9 @@ sub onTimer()
             code: m.result.timerExpired,
             meta: m.currentPath.actions.rf_metadata
         }, m.currentPath)
+        ' No survey_input_value here (AIENG-33): Roku surveys have no
+        ' committed-selection state — pressing OK submits immediately (onAccept),
+        ' so at timeout/dismiss there is never an unreported selection to send.
         callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "timeout", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_timeout_interval)
     end if
@@ -228,6 +231,7 @@ function onKeyEvent(key as string, pressed as boolean) as boolean
         if m.timer <> invalid
             m.timer.control = "stop"
         end if
+        ' Same as timeout: no committed selection exists to report.
         callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "dismiss", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_dismiss_interval)
         m.top.result = preparePromptResult({
