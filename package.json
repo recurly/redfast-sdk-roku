@@ -1,0 +1,10 @@
+{
+  "name": "redfast-sdk-roku",
+  "private": true,
+  "scripts": {
+    "test": "brs -r test components/redfast/LocalStorage.brs test/localStorage.spec.brs"
+  },
+  "devDependencies": {
+    "brs": "0.45.0"
+  }
+}

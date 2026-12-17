@@ -25,6 +25,8 @@ concurrency:
 env:
   # Pinned so a new compiler release cannot start failing the build on its own.
   BRIGHTERSCRIPT_VERSION: 0.73.8
+  # Pinned brs interpreter that runs the headless unit tests (npm test).
+  BRS_VERSION: 0.45.0
 
 jobs:
   build:
@@ -43,6 +45,12 @@ jobs:
       # real Roku only show up when the channel crashes at load.
       - name: Compile check (BrighterScript)
         run: npx --yes brighterscript@${BRIGHTERSCRIPT_VERSION} --project bsconfig.ci.json
+
+      # Headless unit tests (currently the LocalStorage suppression semantics) run on the brs
+      # interpreter; the registry section is mocked, so no device is needed. A failing
+      # assertion raises a BrightScript runtime error, which makes brs exit non-zero.
+      - name: Unit tests (brs)
+        run: npx --yes brs@${BRS_VERSION} -r test components/redfast/LocalStorage.brs test/localStorage.spec.brs
 
       - name: Build demo channel
         run: ./build-demo.sh out/roku-demo.zip
