@@ -28,11 +28,6 @@ function callApi(params)
     action.callFunc("fireEvent", params)
 end function
 
-' Option buttons are created at runtime instead of declared statically, so a
-' survey supports however many options it was authored with (up to
-' 10) without an XML node per option. The removal loop is defensive only: the
-' manager creates a fresh dialog per display, so the list is empty in
-' practice.
 sub BuildOptionButtons(totalOptions as integer)
     for i = m.buttonRoot.getChildCount() - 1 to 0 step -1
         m.buttonRoot.removeChildAtIndex(i)
@@ -83,17 +78,11 @@ sub showModal(params as object)
     buttonHeight = fontSize + 20
     buttonWidth = m.rf_settings_bg_image.width - 80
 
-    ' Rendered order: when randomization is enabled, the manager
-    ' computed the displayed order of authored positions; here it decides which
-    ' label each button row shows and the row -> authored position mapping used
-    ' on accept. Without it, rows render in authored order and no order is
-    ' reported.
     m.positionByIndex = []
     m.surveyOptionOrder = invalid
     if params.rendered_order <> invalid and params.rendered_order.count() = totalOptions and totalOptions >= 2
         m.positionByIndex.append(params.rendered_order)
-        ' roArray.Join only accepts string elements; build the comma-separated
-        ' authored-position list manually from the integer positions.
+        ' roArray.Join only accepts strings; join the integers manually.
         orderStr = ""
         for i = 0 to params.rendered_order.count() - 1
             if i > 0 then orderStr += ","
@@ -124,8 +113,6 @@ sub showModal(params as object)
         optNode.ObserveField("buttonSelected", "onAccept")
     end for
     m.currentButton = 0
-    ' Belt-and-suspenders for the render-fast case; GrabOptionFocus below is
-    ' the reliable path (the immediate grab can be dropped pre-render).
     if m.options.count() > 0
         m.options[0].setFocus(true)
     end if
@@ -160,12 +147,8 @@ sub showModal(params as object)
     callApi({ event: "impression", pathId: path.id, actionGroupId: path.action_group_id, survey_option_order: m.surveyOptionOrder })
 end sub
 
-' Same focus grab onTimer has always done, but for surveys WITHOUT a countdown:
-' the dialog is not yet rendered when showModal runs (it is triggered from the
-' tree-change observer that inserts it), so the immediate setFocus can be
-' dropped and the dialog is left without a focused button — unreachable by
-' remote. The timer lands the grab after render, matching the timing that
-' already works on the countdown path.
+' The immediate setFocus can be dropped pre-render on this path; the timer
+' lands it after render, as the countdown path already does.
 sub GrabOptionFocus()
     m.focusGrabTimer.unobserveField("fire")
     m.focusGrabTimer.control = "stop"
@@ -188,9 +171,8 @@ sub onTimer()
             code: m.result.timerExpired,
             meta: m.currentPath.actions.rf_metadata
         }, m.currentPath)
-        ' No survey_input_value here: Roku surveys have no
-        ' committed-selection state — pressing OK submits immediately (onAccept),
-        ' so at timeout/dismiss there is never an unreported selection to send.
+        ' No survey_input_value: OK submits immediately, so a dismiss never
+        ' carries an unreported selection.
         callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "timeout", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_timeout_interval)
     end if
@@ -202,9 +184,8 @@ sub onAccept()
         m.timer.control = "stop"
     end if
     m.countDown.visible = false
-    ' The selected DISPLAY row maps back to its authored position, so the
-    ' reported value (and connector targeting) stays the authored option's
-    ' regardless of the shuffled order.
+    ' The display row maps back to its authored position, so the reported
+    ' value stays the authored option's regardless of the shuffled order.
     authoredPosition = m.positionByIndex[m.currentButton]
     selectedValue = m.currentPath.actions["rf_retention_survey_option_" + authoredPosition.toStr() + "_value"]
 
@@ -231,7 +212,6 @@ function onKeyEvent(key as string, pressed as boolean) as boolean
         if m.timer <> invalid
             m.timer.control = "stop"
         end if
-        ' Same as timeout: no committed selection exists to report.
         callApi({ event: "dismiss", pathId: m.currentPath.id, actionGroupId: m.currentPath.action_group_id, reason: "dismiss", survey_option_order: m.surveyOptionOrder })
         m.localStorage.createNewOverlayKey(m.currentPath.id, m.currentPath.actions.rf_settings_dismiss_interval)
         m.top.result = preparePromptResult({
